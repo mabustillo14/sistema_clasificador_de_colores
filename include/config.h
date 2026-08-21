@@ -13,7 +13,7 @@
 #define PIN_S3      19
 #define PIN_OUT     23
 
-/*PINES HC-SR04 */
+/* PINES HC-SR04 */
 #define PIN_TRIG    25
 #define PIN_ECHO    26
 
@@ -32,7 +32,7 @@
 #define SERVO_AZUL   SERVO_MIN
 #define SERVO_CENTRO SERVO_MED
 
-/* PINES MOTOR DC / L298N */
+/*PINES MOTOR DC / L298N */
 #define PIN_ENB      32
 #define PIN_IN3      33
 
@@ -117,7 +117,7 @@
 #define ENCODER_IDLE_HEALTH_CHECK_MS  2000
 #define ENCODER_REINTENTOS_MAX  2
 
-/* UMBRALES DE COLOR (%) calibrados con datos reales */
+/* UMBRALES DE COLOR (%) calibrados con datos reales  */
 #define UMBRAL_ROJO      37.0f /*37.0f%*/
 #define UMBRAL_VERDE     30.0f
 #define UMBRAL_AZUL      30.0f

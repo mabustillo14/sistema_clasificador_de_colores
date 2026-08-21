@@ -21,30 +21,39 @@
 typedef enum { ESPERA = 0, DETECCION, CLASIFICACION, RESET_SERVO, ERROR_MOTOR } estado_t;
 
 
-static estado_t  estado    = ESPERA;
+static estado_t  estado    = ESPERA; /*en qué paso de la máquina de estados estamos ahora.*/
+
+/*contadores acumulados de piezas clasificadas de cada color.*/
 static uint32_t  cnt_rojo  = 0;
 static uint32_t  cnt_verde = 0;
 static uint32_t  cnt_azul  = 0;
+
+/*velocidad configurada del motor (0-255), ajustable por comando*/
 static uint8_t   vel_cinta = VEL_CINTA_DEFAULT;
+
+
 static bool      cinta_on  = true;
-static char      color_actual[16] = {0};
-static uint32_t  duty_actual = SERVO_CENTRO;
+static char      color_actual[16] = {0}; /*último color detectado*/
+static uint32_t  duty_actual = SERVO_CENTRO; /*la posición de servo que corresponde al color recién detectado*/
+static uint32_t  duty_servo_pos = SERVO_CENTRO; /*la posición actual en la que físicamente está el servo*/
 
-static uint32_t  duty_servo_pos = SERVO_CENTRO;
-
+/*cuántas veces se reintentó reencender el motor tras un fallo.*/
 static uint8_t   reintentos_motor = 0;
 
 
-/* PROCESAMIENTO DE COMANDOS UART */
+/* ── PROCESAMIENTO DE COMANDOS UART ─────────────────────── */
 static void procesar_comando(const char *cmd)
+/*Esta función recibe el string que arma uart_leer_linea(), y decide qué hacer según el texto. Es una larga cadena de if / else if, comparando el comando contra distintos formatos posibles*/
 {
     printf("CMD: %s\n", cmd);
 
-    if (strncmp(cmd, "SET_VEL:", 8) == 0) {
-        int val = atoi(cmd + 8);
+    /*detectar el comando empieza con este prefijo*/
+
+    if (strncmp(cmd, "SET_VEL:", 8) == 0) { /*compara los primeros 8 caracteres de cmd contra el texto SET_VEL:*/
+        int val = atoi(cmd + 8); /*convierte ese texto restante a un número entero*/
         if (val >= 0 && val <= 255) {
             vel_cinta = (uint8_t)val;
-            if (cinta_on) {
+            if (cinta_on) { /*un cambio de duty sobre un motor que ya está girando*/
                 ledc_set_duty(LEDC_LOW_SPEED_MODE, MOTOR_CANAL, vel_cinta);
                 ledc_update_duty(LEDC_LOW_SPEED_MODE, MOTOR_CANAL);
             }
@@ -53,7 +62,7 @@ static void procesar_comando(const char *cmd)
             printf("   ERROR: rango 0-255\n");
         }
     }
-    else if (strcmp(cmd, "CINTA:ON") == 0) {
+    else if (strcmp(cmd, "CINTA:ON") == 0) { /*Se compara el comando completo*/
         if (estado == ESPERA) {
             motor_encender(vel_cinta, &cinta_on);
             motor_supervisor_armar();
@@ -130,7 +139,7 @@ static void procesar_comando(const char *cmd)
 }
 
 
-/* ── BOTON FISICO DE RESET ──*/
+/* BOTON FISICO DE RESET */
 /* La ISR sólo levanta una bandera (con antirrebote por tiempo); el bucle
  * principal la revisa y dispara el comando como cualquier otro. */
 static volatile bool s_boton_reset_pedido = false;
@@ -138,7 +147,7 @@ static volatile bool s_boton_reset_pedido = false;
 static void IRAM_ATTR boton_isr_handler(void *arg)
 {
     (void)arg;
-    static int64_t s_ultimo_us = 0;
+    static int64_t s_ultimo_us = 0; /*guarda cuándo fue la última vez que se presiono el boton de manera valida*/
     int64_t ahora = esp_timer_get_time();
     if (ahora - s_ultimo_us < (int64_t)BOTON_DEBOUNCE_MS * 1000) return;
     s_ultimo_us = ahora;
@@ -160,7 +169,7 @@ static motor_supervisor_evento_t esperar_procesando_comandos(uint32_t ms)
     TickType_t paso = pdMS_TO_TICKS(ENCODER_POLL_MS);
     char cmd_buf[UART_BUF];
 
-    for (;;) {
+    for (;;) { /*bucle infinito*/
         TickType_t ahora = xTaskGetTickCount();
         if (ahora >= fin) return SUP_OK;
 
@@ -182,11 +191,13 @@ static motor_supervisor_evento_t esperar_procesando_comandos(uint32_t ms)
 
 static void manejar_fallo_motor(motor_supervisor_evento_t ev)
 {
+    /*apaga el motor y desarma el superviso*/
     motor_apagar(&cinta_on);
     motor_supervisor_desarmar();
     printf(">>> FALLO MOTOR: %s\n", motor_supervisor_evento_str(ev));
     uart_enviar_error(motor_supervisor_evento_str(ev), reintentos_motor, ENCODER_REINTENTOS_MAX);
 
+    /*reintentable es true solo para fallos de arranque o detención del motor*/
     bool reintentable = (ev == SUP_FALLO_ARRANQUE || ev == SUP_FALLO_DETENIDO);
     if (reintentable && reintentos_motor < ENCODER_REINTENTOS_MAX) {
         reintentos_motor++;
@@ -203,6 +214,7 @@ static void manejar_fallo_motor(motor_supervisor_evento_t ev)
 
 /* UN PASO DE LA MAQUINA DE ESTADOS */
 static void maquina_paso(void)
+/*lee un posible comando UART, chequea el botón, y chequea la salud del supervisor*/
 {
     char cmd_buf[UART_BUF];
 
@@ -214,7 +226,7 @@ static void maquina_paso(void)
     }
 
     motor_supervisor_evento_t sup_ev = motor_supervisor_actualizar();
-    if (sup_ev != SUP_OK && estado != ERROR_MOTOR) {
+    if (sup_ev != SUP_OK && estado != ERROR_MOTOR) { /*evita entrar en un bucle de manejar el mismo fallo una y otra vez si el sistema ya está trabado en ERROR_MOTOR*/
         manejar_fallo_motor(sup_ev);
         return;
     }
@@ -315,7 +327,7 @@ static void maquina_paso(void)
     }
 }
 
-/*  APP_MAIN */
+/* APP_MAIN */
 void app_main(void)
 {
     uart_inicio();
@@ -373,7 +385,7 @@ void app_main(void)
 
     /* Bucle principal único (superloop): sondea UART/boton y avanza la
      * máquina de estados. No hace falta más de una tarea para esto. */
-    for (;;) {
+    for (;;) { /*bucle infinito de maquina de estados*/
         maquina_paso();
     }
 }
