@@ -30,6 +30,7 @@ static int s_congelado_contador = 0;
 
 static void reset_contadores(void)
 /*Vuelve todos los contadores a su estado inicial*/
+/*empezar de cero cada vez que se arma o desarma el supervisor*/
 {
     s_angulo_anterior_valido = false;
     s_raw_anterior_valido    = false;
@@ -59,6 +60,7 @@ void motor_supervisor_desarmar(void)
 static motor_supervisor_evento_t evaluar_salud_lectura(const as5600_lectura_t *l)
 /*filtra problemas de comunicación/lectura del sensor*/
 /*tolerar fallos aislados, pero no fallos persistentes*/
+/*mira una lectura del sensor y chequea si falla la comunicación I2C y si el valor viene repetido/congelado. No mira si hubo movimiento, solo si el sensor está sano */
 {
     if (l->resultado == AS5600_ERR_I2C) { /*Falla la comunicación I2C?*/
         s_i2c_fallos_contador++;
@@ -76,12 +78,13 @@ static motor_supervisor_evento_t evaluar_salud_lectura(const as5600_lectura_t *l
     s_raw_anterior = l->crudo_raw;
     s_raw_anterior_valido = true;
 
-    return SUP_OK;
+    return SUP_OK; /*SUPervisor + OK*/
 }
 
 static motor_supervisor_evento_t actualizar_desarmado(void)
 /*no tiene sentido revisar si esta girando?, 
 pero sí revisar si el encoder sigue vivo y respondiendo, para detectar un sensor roto antes de intentar arrancar el motor la próxima vez, en vez de descubrirlo recién en el momento crítico del arranque*/
+/*se usa cuando el motor está apagado. Cada 2 segundos, hace una lectura solo para chequear que el sensor siga vivo */
 {
     int64_t ahora = esp_timer_get_time();
     if (ahora - s_t_ultimo_chequeo_idle_us < (int64_t)ENCODER_IDLE_HEALTH_CHECK_MS * 1000) {
@@ -95,11 +98,12 @@ pero sí revisar si el encoder sigue vivo y respondiendo, para detectar un senso
 
 static motor_supervisor_evento_t muestrear_rafaga(bool *hubo_movimiento)
 /*toma un grupo de lecturas y decide si hubo movimiento*/
+/*toma 6 lecturas seguidas del ángulo, suma cuánto giró en total y decide*/
 {
     float acumulado_deg = 0.0f;
     *hubo_movimiento = false;
 
-    for (int i = 0; i < ENCODER_MUESTRAS_RAFAGA; i++) {
+    for (int i = 0; i < ENCODER_MUESTRAS_RAFAGA; i++) { /*toma varias lecturas seguidas*/
         /*toma lecturas seguidas y acumula cuánto giró en total entre ellas.*/
         
         /*Lee el sensor y chequea salud de comunicación/congelamiento*/
@@ -118,9 +122,9 @@ static motor_supervisor_evento_t muestrear_rafaga(bool *hubo_movimiento)
         }
         s_invalidas_contador = 0;
 
-        if (s_angulo_anterior_valido) {
+        if (s_angulo_anterior_valido) { /*Es porque en la primera comparación no hay contra que comparar*/
             float delta = as5600_delta_angular(s_angulo_anterior, l.angulo_deg);
-            acumulado_deg += fabsf(delta);
+            acumulado_deg += fabsf(delta); /*Solo nos interesa que gire, no el sentido*/
 
             if (s_fase == FASE_ARRANQUE) {
                 printf("AS5600 rafaga: angulo=%.2f delta=%.2f acumulado=%.2f\n",
@@ -131,45 +135,55 @@ static motor_supervisor_evento_t muestrear_rafaga(bool *hubo_movimiento)
         s_angulo_anterior_valido = true;
     }
 
-    *hubo_movimiento = (acumulado_deg >= ENCODER_DELTA_MIN_DEG);
+    *hubo_movimiento = (acumulado_deg >= ENCODER_DELTA_MIN_DEG); /*Debe moverse al menos 1° grado entre las 6 lecturas*/
 
     return SUP_OK;
 }
 
 static motor_supervisor_evento_t actualizar_armado(void)
+/*decidir en qué fase interna está el motor si el motor esta armado*/
 {
+    /*Tomar una ráfaga de lecturas*/
     bool hubo_movimiento = false;
     motor_supervisor_evento_t ev = muestrear_rafaga(&hubo_movimiento);
     if (ev != SUP_OK) return ev;
 
     int64_t ahora = esp_timer_get_time();
 
-    if (s_fase == FASE_ARRANQUE) {
+
+    /*El motor recién arrancó, y tenemos que confirmar que efectivamente se puso a girar*/
+    if (s_fase == FASE_ARRANQUE) { /*recién se encendió el motor*/
         int64_t transcurrido_ms = (ahora - s_t_armado_us) / 1000;
-        if (transcurrido_ms < ENCODER_GRACIA_ARRANQUE_MS) {
+        if (transcurrido_ms < ENCODER_GRACIA_ARRANQUE_MS) { /*Esperar a que el eje comience a girar*/
             return SUP_OK; /* eje todavía asentando tras el kick-start, no exigir movimiento aún */
         }
-
+        
+        /*todo o nada en el conteo de confirmaciones*/
         s_muestras_confirmadas = hubo_movimiento ? (s_muestras_confirmadas + 1) : 0;
-        if (s_muestras_confirmadas >= ENCODER_MUESTRAS_CONFIRMACION_MIN) {
+        if (s_muestras_confirmadas >= ENCODER_MUESTRAS_CONFIRMACION_MIN) { /*(3) ráfagas seguidas con movimiento, recién ahí se considera confirmado el arranque*/
             s_fase = FASE_EN_MARCHA;
             s_t_ultimo_movimiento_us = ahora;
             return SUP_OK;
         }
-        if (transcurrido_ms >= ENCODER_TIMEOUT_ARRANQUE_MS) {
-            return SUP_FALLO_ARRANQUE;
+
+
+        /*Si llegamos hasta acá, es porque todavía no se juntaron las 3 confirmaciones*/
+        if (transcurrido_ms >= ENCODER_TIMEOUT_ARRANQUE_MS) { /*Si pasaron ENCODER_TIMEOUT_ARRANQUE_MS (1 segundo) desde que se armó y todavía no se juntaron las 3 confirmaciones necesarias, se declara el fallo SUP_FALLO_ARRANQUE*/
+            return SUP_FALLO_ARRANQUE; /*ni se confirmó, ni se venció el timeout*/
         }
         return SUP_OK;
     }
 
     /* FASE_EN_MARCHA */
+    /*Se confirmo que el motor arrancó bien. Ahora el trabajo cambia y ya no hay que juntar confirmaciones, hay que vigilar que no se detenga inesperadamente.*/
     if (hubo_movimiento) {
-        s_t_ultimo_movimiento_us = ahora;
+        s_t_ultimo_movimiento_us = ahora; /*última vez que sí hubo movimiento*/
         return SUP_OK;
     }
+
     int64_t sin_movimiento_ms = (ahora - s_t_ultimo_movimiento_us) / 1000;
     if (sin_movimiento_ms >= ENCODER_TIMEOUT_SIN_MOVIMIENTO_MS) {
-        return SUP_FALLO_DETENIDO;
+        return SUP_FALLO_DETENIDO; /*estaba girando bien, y de repente se frenó/trabó"*/
     }
     return SUP_OK;
 }
@@ -179,7 +193,7 @@ motor_supervisor_evento_t motor_supervisor_actualizar(void)
     return (s_fase == FASE_DESARMADO) ? actualizar_desarmado() : actualizar_armado();
 }
 
-const char *motor_supervisor_evento_str(motor_supervisor_evento_t ev)
+const char *motor_supervisor_evento_str(motor_supervisor_evento_t ev) /*Pasar de variables a lenguaje normal*/
 {
     switch (ev) {
         case SUP_OK:                       return "OK";

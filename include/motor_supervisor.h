@@ -17,6 +17,7 @@ motor_supervisor_evento_t motor_supervisor_actualizar(void);
 const char *motor_supervisor_evento_str(motor_supervisor_evento_t ev);
 
 /*
+Segunda maquina de estados
 Descripcion de las fases del supervisor de motor:
 DESARMADO: el supervisor no está vigilando activamente (el motor está apagado, no tiene sentido chequear si gira cuando ni siquiera debería estar girando).
 ARRANQUE: el motor acaba de recibir la orden de encender, y el supervisor está esperando confirmar que efectivamente arrancó a moverse.
