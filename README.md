@@ -133,7 +133,7 @@ Cada módulo de hardware está aislado en su propio par `.c`/`.h`:
 
 Definida en `main.c` (`estado_t`):
 
-![Maquina de Estados](assets\diagrama_maquina_estados.jpeg)
+![Maquina de Estados](assets/diagrama_maquina_estados.jpeg)
 
 - **ESPERA**: mide distancia continuamente con el HC-SR04 (filtrada con `hcsr04_medir_cm_mediana`) y usa `deteccion_actualizar()` para confirmar la presencia de una pieza. Al confirmarse, detiene la cinta y pasa a `DETECCION`.
 - **DETECCION**: lee el color con el TCS3200. Si no se reconoce ningún color con suficiente confianza (`SIN OBJETO` o `INDEFINIDO`), expulsa la pieza en reversa y vuelve a `ESPERA`. Si el color es válido, incrementa el contador correspondiente y pasa a `CLASIFICACION`.
