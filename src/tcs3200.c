@@ -32,9 +32,10 @@ void tcs3200_set_umbral_azul(float pct)          { s_umbral_azul = pct; }
 void tcs3200_set_umbral_frec_min(uint32_t frec)  { s_umbral_frec_min = frec; }
 
 static void IRAM_ATTR isr_pulso(void *arg)
+/*El IRAM_ATTR fuerza a que el código de esta función se ubique en RAM interna*/
 /*Se necesita contar cuántos pulsos ocurrieron durante una ventana de tiempo fija*/
 {
-    (void)arg;
+    (void)arg; /*Se recibe el argumento pero no se utiliza*/
     contador_pulsos++;
 }
 
@@ -45,17 +46,19 @@ void tcs3200_inicio(void)
     gpio_set_direction(PIN_S2, GPIO_MODE_OUTPUT);
     gpio_set_direction(PIN_S3, GPIO_MODE_OUTPUT);
 
-    /*Definir escala de medición*/
+    /*Definir escala de medición mediante los pines S0 y S1*/
     gpio_set_level(PIN_S0, 1);  /* Escala 20% */
     gpio_set_level(PIN_S1, 0);
 
     gpio_set_direction(PIN_OUT, GPIO_MODE_INPUT);
     gpio_set_intr_type(PIN_OUT, GPIO_INTR_POSEDGE); /*acá solo interesa el flanco de subida (posedge). porque cada flanco de subida = un pulso completo para conta*/
 
-    if (!isr_instalado) {
+    if (!isr_instalado) { /*Evita instalar la ISR más de una vez -- HCSR04 lo usa tambien*/
         gpio_install_isr_service(0);
         isr_instalado = true;
     }
+
+    /*Ante una interrupción se llama a la función isr_pulso*/
     gpio_isr_handler_add(PIN_OUT, isr_pulso, NULL);
     gpio_intr_disable(PIN_OUT);
 }
@@ -68,14 +71,15 @@ uint32_t tcs3200_leer_frecuencia(int s2, int s3)
     vTaskDelay(pdMS_TO_TICKS(10)); /*Un delay para que el sensor se adapte a la nueva configuración*/
 
     contador_pulsos = 0;
-    gpio_intr_enable(PIN_OUT);
+    gpio_intr_enable(PIN_OUT); /*Habilitar interrupción*/
     vTaskDelay(pdMS_TO_TICKS(VENTANA_MS)); /*Ventana de medicion de pulsos*/
     gpio_intr_disable(PIN_OUT);
 
-    return contador_pulsos * (1000 / VENTANA_MS); /*pulsos por segundo*/
+    return contador_pulsos * (1000 / VENTANA_MS); /*pulsos por segundo - conversion a Hz*/
 }
 
 const char* tcs3200_leer_color(uint32_t *duty_servo)
+/*Solo podemos devolver un color en el return, entonces para pasar el valor del servo se usa un puntero*/
 {
     uint32_t r = tcs3200_leer_frecuencia(0, 0); /*Filtro Rojo*/
     uint32_t g = tcs3200_leer_frecuencia(1, 1); /*Filtro Verde*/
