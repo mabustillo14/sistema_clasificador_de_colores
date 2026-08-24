@@ -6,6 +6,7 @@
 #include <stddef.h>
 #include <stdio.h>
 
+/*máquina de estados interna para el control del supervisor de motor*/
 typedef enum {
     FASE_DESARMADO = 0,
     FASE_ARRANQUE,
@@ -61,7 +62,9 @@ static motor_supervisor_evento_t evaluar_salud_lectura(const as5600_lectura_t *l
 /*filtra problemas de comunicación/lectura del sensor*/
 /*tolerar fallos aislados, pero no fallos persistentes*/
 /*mira una lectura del sensor y chequea si falla la comunicación I2C y si el valor viene repetido/congelado. No mira si hubo movimiento, solo si el sensor está sano */
+/*l es una lectura del AS5600 con datos angulo, raw y resultado*/
 {
+    /*Fallo por comunicacion I2C*/
     if (l->resultado == AS5600_ERR_I2C) { /*Falla la comunicación I2C?*/
         s_i2c_fallos_contador++;
         if (s_i2c_fallos_contador >= ENCODER_I2C_FALLOS_MAX) return SUP_FALLO_I2C; /*Si se acumulan 5 fallos seguidos, ya se determina que si es un fallo persistente*/

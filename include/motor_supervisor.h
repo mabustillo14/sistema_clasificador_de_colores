@@ -3,7 +3,7 @@
 
 /*Definimos un objeto Error - motor_supervisor_evento_t*/
 typedef enum {
-    SUP_OK = 0,
+    SUP_OK = 0,                  /* Todo bien*/
     SUP_FALLO_ARRANQUE,          /* no giró tras comandar arranque */
     SUP_FALLO_DETENIDO,          /* giraba y dejó de girar */
     SUP_FALLO_I2C,               /* comm I2C persistente */
