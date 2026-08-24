@@ -3,7 +3,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-
+/*posibles resultados de una lectura*/
 typedef enum {
     AS5600_OK = 0,
     AS5600_ERR_I2C,         
@@ -11,6 +11,7 @@ typedef enum {
     AS5600_ERR_IMAN_FUERTE,  /* STATUS bit MH=1: AGC en mínimo, imán muy cerca/fuerte */
 } as5600_resultado_t;
 
+/*Desglose de cada lectura*/
 typedef struct {
     float    angulo_deg;  /* registro ANGLE (0x0E-0x0F, filtro interno del chip), 0.0-359.9 */
     uint16_t crudo_raw;   /* registro RAW ANGLE (0x0C-0x0D) sin filtrar, 0-4095 */
