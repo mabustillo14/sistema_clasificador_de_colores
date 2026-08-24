@@ -11,9 +11,11 @@ typedef struct {
 
 static deteccion_estado_t s_estado = {0, 0}; /*Inicializacion de estado */
 /*Lo de static es para que se pueda recordar entre llamadas (funciona como memoria)*/
+/*Asi la función arranca leyendo el valor que s_estado tenía guardado de la llamada anterior*/
 
 bool deteccion_actualizar(float dist_cm)
 /*Funcion de antirrebote para el sensor de ultrasonido*/
+/*Se le pasa como parmetro la distancia ya filtrada de la mediana de 7 muestras*/
 {
     if (dist_cm > 0.0f) { /*Lectura válida*/
         s_estado.invalidas_seguidas = 0; /*cortar racha de fallos*/
