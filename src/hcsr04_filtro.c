@@ -3,11 +3,12 @@
 
 /*Funciones matematicas para el calculo de distancias*/
 float filtro_mediana(float *muestras, int n)
+/*ordenar y tomar el del medio*/
 {
     float copia[n];
-    for (int i = 0; i < n; i++) copia[i] = muestras[i];
+    for (int i = 0; i < n; i++) copia[i] = muestras[i]; /* Se copia para no modificar los datos originales*/
 
-    
+    /*Un bucle de bubble sort*/
     for (int i = 0; i < n - 1; i++) {
         for (int j = 0; j < n - 1 - i; j++) {
             if (copia[j] > copia[j + 1]) {
@@ -22,10 +23,12 @@ float filtro_mediana(float *muestras, int n)
 }
 
 float filtro_moda(float *muestras, int n, float tolerancia_cm)
+/*buscar el grupo más numeroso de valores similares*/
 {
     int   mejor_conteo = 0;
     float mejor_suma    = 0.0f;
 
+    /*Conteo de muestras en grupos similares*/
     for (int i = 0; i < n; i++) {
         int   conteo = 0;
         float suma   = 0.0f;
