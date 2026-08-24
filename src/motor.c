@@ -17,7 +17,7 @@ void motor_iniciar_canal(void)
         .timer_num       = MOTOR_TIMER,
         .duty_resolution = MOTOR_BITS, /*Resolucion de 8 bits de 0-255, no hace falta tanta resolución*/
         .freq_hz         = MOTOR_FREQ,
-        .clk_cfg         = LEDC_AUTO_CLK,
+        .clk_cfg         = LEDC_AUTO_CLK, /*Selección automatica del clock en base a la frecuencia y resolución*/
     };
     ledc_timer_config(&t);
 
@@ -73,7 +73,7 @@ void motor_apagar(bool *cinta_on)
     /*Frenado por pines*/
     gpio_set_level(PIN_IN3, 0);
     gpio_set_level(PIN_IN4, 0);
-    ledc_set_duty(LEDC_LOW_SPEED_MODE, MOTOR_CANAL, 0);
+    ledc_set_duty(LEDC_LOW_SPEED_MODE, MOTOR_CANAL, 0); /*redundancia de seguridad poner pwm a 0*/
     ledc_update_duty(LEDC_LOW_SPEED_MODE, MOTOR_CANAL);
     if (cinta_on) *cinta_on = false;
     printf("   MOTOR -> OFF\n");
