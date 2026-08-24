@@ -19,7 +19,10 @@
 
 
 typedef enum { ESPERA = 0, DETECCION, CLASIFICACION, RESET_SERVO, ERROR_MOTOR } estado_t;
-
+/*
+ * Máquina de estados:
+ *   ESPERA -> DETECCION -> CLASIFICACION -> RESET_SERVO -> ESPERA
+ */
 
 static estado_t  estado    = ESPERA; /*en qué paso de la máquina de estados estamos ahora.*/
 
@@ -145,6 +148,7 @@ static void procesar_comando(const char *cmd)
 static volatile bool s_boton_reset_pedido = false;
 
 static void IRAM_ATTR boton_isr_handler(void *arg)
+/*Lo de IRAM_ATTR es para que la función se almacene en memoria IRAM, que es de acceso rápido*/
 {
     (void)arg;
     static int64_t s_ultimo_us = 0; /*guarda cuándo fue la última vez que se presiono el boton de manera valida*/
@@ -369,7 +373,7 @@ void app_main(void)
     printf("   -> centro OK\n");
     printf("------------------------------------------------\n");
 
-    cinta_on = false;
+    cinta_on = false; /*arranca con motor apagado*/
     printf("Sistema listo - Estado: ESPERA (motor detenido, diagnostico I2C)\n");
     printf("------------------------------------------------\n");
 

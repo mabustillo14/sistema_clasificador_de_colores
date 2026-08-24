@@ -74,7 +74,7 @@
 
 #define LIMITE_TEORICO_CM 14.8
 
-#define INTERVALO_SONAR  20 /*intervalo de muestreo del sensor ultrasónico*/
+#define INTERVALO_SONAR  20 /*intervalo de muestreo y chequeo*/
 
 #define CONFIRMACIONES_DETECCION 1 /*cuántas confirmaciones seguidas hacen falta*/
 
