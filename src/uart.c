@@ -5,10 +5,11 @@
 #include <string.h>
 #include <stdlib.h>
 
-static char rx_buf[UART_BUF];
+static char rx_buf[UART_BUF]; /*memoria interna que va acumulando los caracteres de un comando entrante, byte por byte, hasta completar una línea*/
 static int  rx_pos = 0;
 
 void uart_inicio(void)
+/*8N1: 8 bits de datos, sin paridad, 1 bit de stop*/
 {
     uart_config_t cfg = {
         .baud_rate  = UART_BAUD,
@@ -17,9 +18,13 @@ void uart_inicio(void)
         .stop_bits  = UART_STOP_BITS_1,
         .flow_ctrl  = UART_HW_FLOWCTRL_DISABLE,
     };
-    uart_param_config(UART_PORT, &cfg);
+
+    uart_param_config(UART_PORT, &cfg); /*Toma el struct cfg (baudios, bits de datos, paridad, bits de stop, control de flujo) y programa el hardware del controlador UART con esos parámetros*/
+    
+    /*Por donde salir/entrar las señales TX y RX de este controlador UART*/
     uart_set_pin(UART_PORT, UART_TX_PIN, UART_RX_PIN,
-                 UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
+                 UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE); /*Pines de RTS (Request To Send) y CTS (Clear To Send) deshabilitados*/
+
     uart_driver_install(UART_PORT, UART_BUF * 2, 0, 0, NULL, 0);
 }
 
